@@ -191,3 +191,16 @@ export function contactText(p: Participant, lang: string, projectName?: string):
   ]
   return lines.filter(Boolean).join('\n')
 }
+
+/** Unique valid emails, separated by semicolons (the separator Outlook accepts in To/Cc/Bcc). */
+export function emailList(list: Pick<Participant, 'email'>[]): { text: string; count: number } {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const p of list) {
+    const e = p.email.trim()
+    if (!isValidEmail(e) || seen.has(e.toLowerCase())) continue
+    seen.add(e.toLowerCase())
+    out.push(e)
+  }
+  return { text: out.join('; '), count: out.length }
+}

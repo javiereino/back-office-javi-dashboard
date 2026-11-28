@@ -35,6 +35,8 @@ import { Flag } from '@/components/Flag'
 import { ContactActions, ContactButtons } from '@/components/ContactActions'
 import { ParticipantDialog } from '@/components/ParticipantDialog'
 import { DuplicatesDialog } from '@/components/DuplicatesDialog'
+import { CopyEmailsButton } from '@/components/CopyEmailsButton'
+import { useProgrammeData } from '@/hooks/useProgrammeData'
 import { copyParticipants, deleteParticipants, moveParticipants } from '@/lib/db'
 import { countryGroupKey } from '@/lib/countries'
 import {
@@ -72,6 +74,9 @@ export default function Participants() {
   const list = useParticipants(projectId)
   const ignored = useIgnoredDuplicates(projectId)
   const stats = useStats(list, ignored)
+  const programme = useProgrammeData(activeProject?.programmeId)
+  /** number of activities of the task force each record's person took part in */
+  const activityCount = (id: string) => programme?.personOf.get(id)?.projects.length ?? 0
 
   const [query, setQuery] = React.useState('')
   const [country, setCountry] = React.useState('')
@@ -226,6 +231,7 @@ export default function Participants() {
         }
         actions={
           <>
+            <CopyEmailsButton list={filtered} />
             <Button variant="outline" onClick={() => setDupOpen(true)}>
               <CopyCheck /> {t('duplicates')}
               {!!stats?.duplicateGroups.length && (
@@ -481,6 +487,14 @@ export default function Participants() {
                             <button className="text-left font-semibold hover:text-accent hover:underline" onClick={() => openEdit(p)}>
                               {displayName(p) || <span className="italic text-muted-foreground">—</span>}
                             </button>
+                            {activityCount(p.id) > 1 && (
+                              <span
+                                className="ml-2 rounded-full bg-accent/15 px-1.5 py-0.5 text-[11px] font-semibold text-accent"
+                                title={programme?.personOf.get(p.id)?.projects.map((x) => x.name).join(' · ')}
+                              >
+                                {t('alsoInActivities', { n: activityCount(p.id) - 1 })}
+                              </span>
+                            )}
                             {hiddenColumns.includes('jobTitle') && p.jobTitle && (
                               <div className="text-xs text-muted-foreground">{p.jobTitle}</div>
                             )}
@@ -585,7 +599,13 @@ export default function Participants() {
 
       {projectId && (
         <>
-          <ParticipantDialog open={dialogOpen} onOpenChange={setDialogOpen} participant={editing} projectId={projectId} />
+          <ParticipantDialog
+            open={dialogOpen}
+            onOpenChange={setDialogOpen}
+            participant={editing}
+            projectId={projectId}
+            siblings={editing ? (programme?.personOf.get(editing.id)?.records ?? []) : []}
+          />
           <DuplicatesDialog
             open={dupOpen}
             onOpenChange={setDupOpen}

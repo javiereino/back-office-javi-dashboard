@@ -1,5 +1,17 @@
+/** A task force or programme that groups several activities (projects). */
+export interface Programme {
+  id: string
+  name: string
+  description: string
+  demo?: boolean
+  createdAt: number
+  updatedAt: number
+}
+
 export interface Project {
   id: string
+  /** Programme / task force this activity belongs to, if any. */
+  programmeId?: string
   name: string
   location: string
   startDate: string // YYYY-MM-DD or ''
@@ -32,6 +44,11 @@ export type CoreField = (typeof CORE_FIELDS)[number]
 export interface Participant {
   id: string
   projectId: string
+  /**
+   * Set only when the user explicitly linked or separated records of the same person across activities.
+   * Records with different personIds are never treated as the same person.
+   */
+  personId?: string
   /** ISO 3166-1 alpha-2 code when the country could be recognised, otherwise ''. */
   country: string
   /** Country exactly as written in the source (kept when it could not be recognised). */

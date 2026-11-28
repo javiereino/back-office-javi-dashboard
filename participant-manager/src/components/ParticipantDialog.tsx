@@ -6,13 +6,17 @@ import { Dialog, DialogContent, DialogFooter } from './ui/dialog'
 import { Button } from './ui/button'
 import { Input, Label, Select, Textarea } from './ui/input'
 import { Flag } from './Flag'
-import { addParticipants, updateParticipant, updateProject } from '@/lib/db'
+import { Checkbox } from './ui/checkbox'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { addParticipants, db, updateParticipant, updateParticipants, updateProject } from '@/lib/db'
 import { allCountries } from '@/lib/countries'
 import { displayName, issuesOf } from '@/lib/participants'
 import { phoneInfo } from '@/lib/phone'
 import { cleanEmail, cleanLine, cleanMultiline } from '@/lib/text'
 import { emptyDraft, type Participant, type ParticipantDraft } from '@/lib/types'
 import type { TKey } from '@/lib/i18n'
+
+const SHARED_FIELDS = ['country', 'countryRaw', 'firstName', 'lastName', 'fullName', 'jobTitle', 'organisation', 'department', 'email', 'phone', 'whatsapp'] as const
 
 function PhoneHint({ value, country }: { value: string; country: string }) {
   if (!value.trim()) return null
@@ -35,21 +39,30 @@ export function ParticipantDialog({
   onOpenChange,
   participant,
   projectId,
+  siblings = [],
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
   participant?: Participant
   projectId: string
+  /** Records of the same person in other activities of the task force. */
+  siblings?: Participant[]
 }) {
-  const { t, lang, activeProject } = useApp()
+  const { t, lang, activeProject: active } = useApp()
+  const ownProject = useLiveQuery(() => db.projects.get(projectId), [projectId])
+  // the record may belong to another activity than the active one (e.g. edited from the task force view)
+  const activeProject = ownProject ?? active
   const [d, setD] = React.useState<ParticipantDraft>(emptyDraft())
   const [newField, setNewField] = React.useState('')
+  const [applyOthers, setApplyOthers] = React.useState(true)
+  const others = siblings.filter((s) => s.id !== participant?.id)
   const countries = React.useMemo(() => allCountries(lang), [lang])
 
   React.useEffect(() => {
     if (open) {
       setD(participant ? { ...participant, custom: { ...participant.custom } } : emptyDraft())
       setNewField('')
+      setApplyOthers(true)
     }
   }, [open, participant])
 
@@ -90,6 +103,18 @@ export function ParticipantDialog({
     if (participant) {
       await updateParticipant(participant.id, clean)
       toast.success(t('participantSaved'))
+      if (others.length && applyOthers) {
+        // only the contact/identity fields that were actually changed; notes and extra fields stay per activity
+        const changes: Partial<ParticipantDraft> = {}
+        for (const f of SHARED_FIELDS) if ((clean[f] ?? '') !== (participant[f] ?? '')) (changes as Record<string, string>)[f] = clean[f]
+        if (Object.keys(changes).length) {
+          await updateParticipants(
+            others.map((o) => o.id),
+            changes,
+          )
+          toast.success(t('appliedToOthers', { n: others.length }))
+        }
+      }
     } else {
       await addParticipants(projectId, [clean])
       toast.success(t('participantAdded'))
@@ -213,6 +238,12 @@ export function ParticipantDialog({
             <Label htmlFor="pf-notes">{t('f_notes')}</Label>
             <Textarea id="pf-notes" value={d.notes} onChange={(e) => set('notes', e.target.value)} />
           </div>
+          {participant && others.length > 0 && (
+            <label className="flex items-start gap-2 rounded-xl border border-accent/40 bg-accent/10 p-3 text-sm">
+              <Checkbox checked={applyOthers} onCheckedChange={(v) => setApplyOthers(v === true)} className="mt-0.5" />
+              <span>{t('applyToOthers', { n: others.length })}</span>
+            </label>
+          )}
           {issues.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {issues.map((i) => (

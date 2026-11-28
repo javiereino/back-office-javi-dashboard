@@ -1,12 +1,13 @@
 import * as React from 'react'
 import { toast } from 'sonner'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, MapPin, CalendarDays, MoreVertical, Pencil, Copy, Archive, ArchiveRestore, Trash2, FolderOpen, FolderKanban, CheckCircle2 } from 'lucide-react'
+import { Plus, MapPin, CalendarDays, MoreVertical, Pencil, Copy, Archive, ArchiveRestore, Trash2, FolderOpen, FolderKanban, CheckCircle2, Network } from 'lucide-react'
 import { useApp } from '@/AppContext'
 import { PageHeader, EmptyState } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Input, Label, Textarea } from '@/components/ui/input'
+import { Input, Label, Select, Textarea } from '@/components/ui/input'
+import { useProgrammes } from '@/hooks/useProgrammeData'
 import { Switch } from '@/components/ui/switch'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '@/components/ui/dropdown'
@@ -18,15 +19,16 @@ import type { Project } from '@/lib/types'
 
 function ProjectDialog({ open, onOpenChange, project }: { open: boolean; onOpenChange: (o: boolean) => void; project?: Project }) {
   const { t, setActiveProjectId } = useApp()
-  const [form, setForm] = React.useState({ name: '', location: '', startDate: '', endDate: '', description: '', customFields: '' })
+  const programmes = useProgrammes()
+  const [form, setForm] = React.useState({ name: '', location: '', startDate: '', endDate: '', description: '', customFields: '', programmeId: '' })
   const [error, setError] = React.useState('')
   React.useEffect(() => {
     if (!open) return
     setError('')
     setForm(
       project
-        ? { ...project, customFields: project.customFields.join('\n') }
-        : { name: '', location: '', startDate: '', endDate: '', description: '', customFields: '' },
+        ? { ...project, customFields: project.customFields.join('\n'), programmeId: project.programmeId ?? '' }
+        : { name: '', location: '', startDate: '', endDate: '', description: '', customFields: '', programmeId: '' },
     )
   }, [open, project])
 
@@ -42,6 +44,7 @@ function ProjectDialog({ open, onOpenChange, project }: { open: boolean; onOpenC
       endDate: form.endDate,
       description: cleanMultiline(form.description, 2000),
       customFields: [...new Set(form.customFields.split('\n').map((s) => cleanLine(s, 60)).filter(Boolean))],
+      programmeId: form.programmeId || undefined,
     }
     if (project) {
       await updateProject(project.id, data)
@@ -56,7 +59,7 @@ function ProjectDialog({ open, onOpenChange, project }: { open: boolean; onOpenC
   const bind = (k: keyof typeof form) => ({
     id: `prj-${k}`,
     value: form[k],
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value })),
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value })),
   })
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -84,6 +87,19 @@ function ProjectDialog({ open, onOpenChange, project }: { open: boolean; onOpenC
             <Label htmlFor="prj-description">{t('description')}</Label>
             <Textarea {...bind('description')} />
           </div>
+          {!!programmes?.length && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="prj-programmeId">{t('f_programme')}</Label>
+              <Select {...bind('programmeId')}>
+                <option value="">{t('noProgrammeOption')}</option>
+                {programmes.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
           <div className="grid gap-1.5">
             <Label htmlFor="prj-customFields">{t('customFields')}</Label>
             <Textarea {...bind('customFields')} rows={2} />
@@ -105,6 +121,7 @@ function ProjectDialog({ open, onOpenChange, project }: { open: boolean; onOpenC
 export default function Projects() {
   const { t, lang, projects, activeProjectId, setActiveProjectId, navigate } = useApp()
   const confirm = useConfirm()
+  const programmeNames = new Map((useProgrammes() ?? []).map((g) => [g.id, g.name]))
   const [dialog, setDialog] = React.useState<{ open: boolean; project?: Project }>({ open: false })
   const [showArchived, setShowArchived] = React.useState(false)
   const counts = useLiveQuery(async () => {
@@ -183,6 +200,11 @@ export default function Projects() {
                       )}
                       {p.archived && <Badge>{t('archived')}</Badge>}
                       {p.demo && <Badge tone="warning">{t('demo')}</Badge>}
+                      {p.programmeId && programmeNames.get(p.programmeId) && (
+                        <Badge tone="success">
+                          <Network /> {programmeNames.get(p.programmeId)}
+                        </Badge>
+                      )}
                     </div>
                     <h2 className="text-lg font-bold leading-snug text-balance">{p.name}</h2>
                   </div>

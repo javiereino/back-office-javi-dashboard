@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie'
-import type { Participant, ParticipantDraft, Project } from './types'
+import type { Participant, ParticipantDraft, Programme, Project } from './types'
 import { uid } from './text'
 
 export interface MetaRow {
@@ -8,6 +8,7 @@ export interface MetaRow {
 }
 
 class PMDatabase extends Dexie {
+  programmes!: Table<Programme, string>
   projects!: Table<Project, string>
   participants!: Table<Participant, string>
   meta!: Table<MetaRow, string>
@@ -18,6 +19,11 @@ class PMDatabase extends Dexie {
       projects: 'id, name, archived, updatedAt',
       participants: 'id, projectId, country, updatedAt',
       meta: 'key',
+    })
+    // v2: programmes (task forces) grouping several activities
+    this.version(2).stores({
+      programmes: 'id, name',
+      projects: 'id, name, archived, updatedAt, programmeId',
     })
   }
 }
@@ -33,8 +39,50 @@ export async function setMeta(key: string, value: unknown) {
 }
 
 // ---------- projects ----------
+// ---------- programmes ----------
+export async function createProgramme(name: string, description: string, demo?: boolean): Promise<Programme> {
+  const now = Date.now()
+  const p: Programme = { id: uid(), name, description, demo, createdAt: now, updatedAt: now }
+  await db.programmes.add(p)
+  return p
+}
+
+export async function updateProgramme(id: string, changes: Partial<Programme>) {
+  await db.programmes.update(id, { ...changes, updatedAt: Date.now() })
+}
+
+/** Deletes the programme only; its activities and participants are kept. */
+export async function deleteProgramme(id: string) {
+  await db.transaction('rw', db.programmes, db.projects, async () => {
+    await db.projects.where('programmeId').equals(id).modify((p) => {
+      delete p.programmeId
+    })
+    await db.programmes.delete(id)
+  })
+}
+
+/** Gives every listed record the same personId (they are the same person). */
+export async function linkPerson(ids: string[], personId = uid()) {
+  await db.participants.where('id').anyOf(ids).modify({ personId })
+}
+
+/** Separates one record from the others of the same person. */
+export async function separatePerson(separateId: string, otherIds: string[]) {
+  await db.transaction('rw', db.participants, async () => {
+    await db.participants.update(separateId, { personId: uid() })
+    const keep = uid()
+    await db.participants.where('id').anyOf(otherIds.filter((i) => i !== separateId)).modify({ personId: keep })
+  })
+}
+
+/** Applies the same field values to several records (e.g. a new email for all activities of a person). */
+export async function updateParticipants(ids: string[], changes: Partial<ParticipantDraft>) {
+  const now = Date.now()
+  await db.participants.where('id').anyOf(ids).modify({ ...changes, updatedAt: now })
+}
+
 export type ProjectInput = Pick<Project, 'name' | 'location' | 'startDate' | 'endDate' | 'description'> &
-  Partial<Pick<Project, 'customFields' | 'demo'>>
+  Partial<Pick<Project, 'customFields' | 'demo' | 'programmeId'>>
 
 export async function createProject(input: ProjectInput): Promise<Project> {
   const now = Date.now()
@@ -46,6 +94,7 @@ export async function createProject(input: ProjectInput): Promise<Project> {
     endDate: input.endDate,
     description: input.description,
     customFields: input.customFields ?? [],
+    programmeId: input.programmeId || undefined,
     archived: false,
     demo: input.demo,
     createdAt: now,
@@ -120,7 +169,8 @@ export async function mergeParticipants(keepId: string, removeIds: string[], mer
 }
 
 export async function clearAllData() {
-  await db.transaction('rw', db.projects, db.participants, db.meta, async () => {
+  await db.transaction('rw', [db.programmes, db.projects, db.participants, db.meta], async () => {
+    await db.programmes.clear()
     await db.projects.clear()
     await db.participants.clear()
     await db.meta.clear()

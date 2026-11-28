@@ -1,5 +1,5 @@
 // Fictional demonstration data. All names, organisations, emails (.example domains) and numbers are invented.
-import { addParticipants, createProject, db } from './db'
+import { addParticipants, createProgramme, createProject, db } from './db'
 import { emptyDraft, type ParticipantDraft } from './types'
 
 type Row = [country: string, first: string, last: string, title: string, org: string, dept: string, email: string, phone: string, wa?: string]
@@ -58,6 +58,10 @@ const TASK_FORCE: Row[] = [
   ['UY', 'Federico', 'Rodríguez', 'Inspector Mayor', 'Dirección de Asuntos Internacionales', '', 'f.rodriguez@dai-uy.example', '+598 2 555 0177'],
   ['US', 'Megan', 'Carter', 'Regional Liaison', 'Department of Regional Coordination', '', 'megan.carter@drc-us.example', '+1 305 555 0110'],
   ['PT', 'Inês', 'Costa', 'Inspetora', 'Unidade de Coordenação Nacional', '', 'i.costa@ucn-pt.example', '+351 21 555 0170'],
+  // people who also attended the coordination meeting (same email or phone)
+  ['ES', 'Lucía', 'Herrera Gil', 'Comisaria Principal', 'Unidad de Coordinación Internacional', 'Gabinete', 'lucia.herrera@uci-es.example', ''],
+  ['CO', 'Andrés', 'Rojas Mejía', 'Coronel', 'Dirección de Cooperación Internacional', '', '', '+57 601 555 2390'],
+  ['FR', 'Camille', 'Dubois', 'Commissaire divisionnaire', 'Office de coordination opérationnelle', '', 'camille.dubois@oco-fr.example', '+33 1 55 50 12 34'],
 ]
 
 const WORKSHOP: Row[] = [
@@ -72,6 +76,11 @@ const WORKSHOP: Row[] = [
   ['LT', 'Rūta', 'Kazlauskienė', 'Chief Specialist', 'Coordination Service', '', 'r.kazlauskiene@cs-lt.example', '+370 5 555 0123'],
   ['SI', 'Nejc', 'Novak', 'Instructor', 'Police Academy', '', 'n.novak@pa-si.example', '+386 1 555 0101'],
   ['ES', 'Álvaro', 'Navarro', 'Profesor', 'Centro de Altos Estudios', 'Formación Internacional', 'a.navarro@cae-es.example', '+34 913 550 188'],
+  // returning participants
+  ['ES', 'Lucía', 'Herrera Gil', 'Comisaria Principal', 'Unidad de Coordinación Internacional', '', 'lucia.herrera@uci-es.example', '+34 915 550 214'],
+  ['DE', 'Katrin', 'Vogel', 'Head of Unit', 'Federal Coordination Office', '', 'k.vogel@fco-de.example', ''],
+  // same name as a participant of another activity, but different contact details: shown as a suggestion
+  ['IT', 'Giulia', 'Romano', 'Vice Questore', 'Servizio per la Cooperazione', '', 'g.romano@sci-it2.example', ''],
 ]
 
 function toDrafts(rows: Row[]): ParticipantDraft[] {
@@ -91,6 +100,7 @@ function toDrafts(rows: Row[]): ParticipantDraft[] {
 }
 
 export async function loadDemoData(): Promise<string> {
+  const tf = await createProgramme('Task Force Shadowstorm', 'Fictional task force grouping the three demonstration activities.', true)
   const p1 = await createProject({
     name: 'International Coordination Meeting',
     location: 'Madrid, Spain',
@@ -99,6 +109,7 @@ export async function loadDemoData(): Promise<string> {
     description: 'Annual coordination meeting of national contact points. Fictional demonstration data.',
     customFields: ['Delegation'],
     demo: true,
+    programmeId: tf.id,
   })
   const drafts = toDrafts(CORE)
   drafts.forEach((d, i) => {
@@ -113,6 +124,7 @@ export async function loadDemoData(): Promise<string> {
     endDate: '2027-02-11',
     description: 'Regional task force on cross-border cooperation. Fictional demonstration data.',
     demo: true,
+    programmeId: tf.id,
   })
   await addParticipants(p2.id, toDrafts(TASK_FORCE))
 
@@ -123,6 +135,7 @@ export async function loadDemoData(): Promise<string> {
     endDate: '2027-04-23',
     description: 'Train-the-trainers workshop. Fictional demonstration data.',
     demo: true,
+    programmeId: tf.id,
   })
   await addParticipants(p3.id, toDrafts(WORKSHOP))
   return p1.id
@@ -130,7 +143,8 @@ export async function loadDemoData(): Promise<string> {
 
 export async function removeDemoData() {
   const demos = await db.projects.filter((p) => !!p.demo).toArray()
-  await db.transaction('rw', db.projects, db.participants, async () => {
+  await db.transaction('rw', [db.programmes, db.projects, db.participants], async () => {
+    await db.programmes.filter((p) => !!p.demo).delete()
     for (const p of demos) {
       await db.participants.where('projectId').equals(p.id).delete()
       await db.projects.delete(p.id)
