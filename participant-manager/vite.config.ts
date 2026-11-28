@@ -106,6 +106,9 @@ export default defineConfig({
         globIgnores: ['ocr/**', 'pdfjs/**'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: 'index.html',
+        // apply a new version on the next reload instead of waiting until every window of the app is closed
+        skipWaiting: true,
+        clientsClaim: true,
         runtimeCaching: [
           {
             // OCR files are large; cache them the first time the user runs OCR.

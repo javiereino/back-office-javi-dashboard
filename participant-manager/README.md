@@ -16,12 +16,13 @@ Import an existing participant list, review and correct it, and export it as Exc
 | Area | What it does |
 | --- | --- |
 | Projects | Create, edit (location, dates, description, extra fields), duplicate, archive, delete with confirmation. Each project has its own directory. |
+| Task forces | Group several activities into a task force or programme and see everyone who took part, once per person, with the activities they attended. Records are joined automatically when they share an email or phone; a shared name alone is shown as a suggestion to confirm. Records can be linked or separated by hand, and a contact change can be applied to all of a person's activities. |
 | Import | Excel (.xlsx/.xls), CSV, Word (.docx), PDF, text, or pasted rows. Header detection in English, Spanish and French; columns are also recognised by their content (emails, phones, countries). Country heading rows ("SPAIN") are applied to the rows below. Wrapped PDF table cells are re-joined. Scanned PDFs are detected and can be read with local OCR (Tesseract, English/Spanish/French), only when the user starts it. |
-| Review | Editable grid before saving; missing or suspicious values highlighted; duplicates inside the file or against the project are unselected by default; optional splitting of full names only for unambiguous patterns ("SURNAME, Name", "SURNAME Name"). Nothing is invented. |
+| Review | When the activity belongs to a task force, people already known from its other activities are flagged, and their missing data can be completed from earlier activities (empty cells only, shown in blue). Editable grid before saving; missing or suspicious values highlighted; duplicates inside the file or against the project are unselected by default; optional splitting of full names only for unambiguous patterns ("SURNAME, Name", "SURNAME Name"). Nothing is invented. |
 | Directory | Grouped by country (alphabetical in the interface language, flags bundled locally), then by name. Search across all fields, filters by country, organisation and missing contact data, sort direction, collapsible groups, column visibility, density, bulk delete / move / copy / save as contacts, duplicate detection and manual merge. Card layout on phones. |
-| Contact | Email (mailto), call (tel), WhatsApp (wa.me with an E.164 number), copy email / phone / full details, **save to phone contacts** (vCard) and **QR code** to pass a contact from the computer to a phone. Nothing is sent automatically. |
+| Contact | Copy the emails of the current list (semicolon-separated, for Bcc). Email (mailto), call (tel), WhatsApp (wa.me with an E.164 number), copy email / phone / full details, **save to phone contacts** (vCard) and **QR code** to pass a contact from the computer to a phone. Nothing is sent automatically. |
 | Export | Excel, CSV (UTF‑8, formula-safe), PDF directory, contacts (.vcf), standalone HTML (one file, offline, search + country filter, print stylesheet, optional password). |
-| Backup | Full JSON backup (optional password, AES‑256‑GCM), validated restore with *merge* or *replace* (with warning). |
+| Backup | Full JSON backup (optional password, AES‑256‑GCM), validated restore with *merge* or *replace* (with warning). Backups from the earlier version of the app made in ChatGPT (`"format": "participant-manager"`) are converted on restore, keeping which records are the same person. |
 | Settings | English/Spanish, dark/light theme, storage usage and persistence request, privacy notes, demo data, delete all data. |
 
 ## Privacy and security
@@ -60,7 +61,11 @@ NODE_PATH=$(npm root -g) node e2e/run.mjs        # the 13 acceptance criteria of
 npx vitest run && NODE_PATH=$(npm root -g) node e2e/security.mjs   # script-injection checks on exports
 npx vite preview --port 4173 &
 NODE_PATH=$(npm root -g) node e2e/offline.mjs    # works offline after first load
+NODE_PATH=$(npm root -g) node e2e/programme-check.mjs   # task forces, import matching, ChatGPT backup
+NODE_PATH=$(npm root -g) node e2e/upgrade.mjs <previous build folder>   # data survives the update
 ```
+
+Updating from the first published version: that version keeps showing until every window of the app has been closed once; from this version on, a new version applies on the next reload.
 
 Sample files with fictional data are in `samples/` (`npm run sample` and `python3 scripts/make-docx-sample.py` regenerate them).
 

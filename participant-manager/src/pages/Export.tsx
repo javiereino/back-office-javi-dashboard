@@ -20,6 +20,7 @@ import { buildCsv, buildXlsx } from '@/lib/export/spreadsheet'
 import { buildPdf } from '@/lib/export/pdf'
 import { buildHtmlPayload, buildStandaloneHtml } from '@/lib/export/html'
 import { backupBlob, BackupError, decryptBackup, parseBackupText, restoreBackup, type Backup } from '@/lib/export/backup'
+import { foreignSummaryText, type ForeignSummary } from '@/lib/export/foreign'
 import { WrongPasswordError, type EncryptedEnvelope } from '@/lib/export/crypto'
 
 function PasswordFields({ id, enabled, setEnabled, pw, setPw, pw2, setPw2 }: {
@@ -76,7 +77,7 @@ export default function ExportPage() {
   const [restoreFile, setRestoreFile] = React.useState('')
   const [envelope, setEnvelope] = React.useState<EncryptedEnvelope | null>(null)
   const [restorePw, setRestorePw] = React.useState('')
-  const [parsed, setParsed] = React.useState<{ backup: Backup; skipped: number } | null>(null)
+  const [parsed, setParsed] = React.useState<{ backup: Backup; skipped: number; foreign?: ForeignSummary } | null>(null)
   const [mode, setMode] = React.useState<'merge' | 'replace'>('merge')
   const [restoreError, setRestoreError] = React.useState('')
 
@@ -173,7 +174,7 @@ export default function ExportPage() {
     setRestoreFile(file.name)
     if (file.size > 100 * 1024 * 1024) return setRestoreError(t('restoreInvalid', { msg: 'size' }))
     try {
-      const res = parseBackupText(await file.text())
+      const res = parseBackupText(await file.text(), lang)
       if (res.encrypted) setEnvelope(res.envelope)
       else setParsed(res)
     } catch (e) {
@@ -348,6 +349,7 @@ export default function ExportPage() {
           )}
           {parsed && (
             <div className="grid gap-3">
+              {parsed.foreign && <p className="rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-sm">{foreignSummaryText(parsed.foreign, lang)}</p>}
               <p className="rounded-lg bg-muted px-3 py-2 text-sm">
                 {t('restoreSummary', {
                   date: parsed.backup.exportedAt ? new Date(parsed.backup.exportedAt).toLocaleString(lang) : '—',

@@ -391,6 +391,8 @@ const en = {
   completedCount: '{n} fields completed',
   nothingToComplete: 'There is no missing data that can be completed.',
   filledFromKnown: 'Completed from a previous activity',
+  foreignSummary:
+    'This backup comes from the earlier version of the app (ChatGPT) and has been converted: {activities} activities, {participants} participants and {poc} points of contact. {linked} people who appear in several activities stay linked as the same person. Task forces created from the activity names: {taskForces}. The change history is not imported.',
   // offline / update
   updateReady: 'A new version is available.',
   reload: 'Reload',
@@ -778,6 +780,8 @@ const es: Dict = {
   completedCount: '{n} campos completados',
   nothingToComplete: 'No hay datos que falten y se puedan completar.',
   filledFromKnown: 'Completado con una actividad anterior',
+  foreignSummary:
+    'Esta copia viene de la versión anterior de la app (ChatGPT) y se ha convertido: {activities} actividades, {participants} participantes y {poc} puntos de contacto. {linked} personas que aparecen en varias actividades quedan unidas como la misma persona. Task forces creadas a partir del nombre de las actividades: {taskForces}. El historial de cambios no se importa.',
   updateReady: 'Hay una versión nueva disponible.',
   reload: 'Recargar',
 }

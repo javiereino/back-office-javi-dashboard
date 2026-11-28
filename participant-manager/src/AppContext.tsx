@@ -21,8 +21,8 @@ function writePref(key: string, value: unknown) {
   }
 }
 
-export type Route = 'dashboard' | 'projects' | 'import' | 'participants' | 'export' | 'settings'
-const ROUTES: Route[] = ['dashboard', 'projects', 'import', 'participants', 'export', 'settings']
+export type Route = 'dashboard' | 'projects' | 'programmes' | 'import' | 'participants' | 'export' | 'settings'
+const ROUTES: Route[] = ['dashboard', 'projects', 'programmes', 'import', 'participants', 'export', 'settings']
 
 function routeFromHash(): Route {
   const h = location.hash.replace(/^#\/?/, '') as Route

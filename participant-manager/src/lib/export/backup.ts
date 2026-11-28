@@ -4,6 +4,8 @@ import { isIsoCode } from '../countries'
 import { cleanLine, cleanMultiline, MAX_FIELD } from '../text'
 import type { Participant, Programme, Project } from '../types'
 import { decryptText, encryptText, isEncryptedEnvelope, type EncryptedEnvelope } from './crypto'
+import { convertChatGptBackup, isChatGptBackup, type ForeignSummary } from './foreign'
+import type { Lang } from '../i18n'
 
 export const BACKUP_FORMAT = 'pm-backup'
 // v2 adds programmes (task forces); v1 backups are still accepted
@@ -124,10 +126,12 @@ function validParticipant(x: unknown, projectIds: Set<string>): Participant | nu
   }
 }
 
-export type ParsedBackupFile = { encrypted: true; envelope: EncryptedEnvelope } | { encrypted: false; backup: Backup; skipped: number }
+export type ParsedBackupFile =
+  | { encrypted: true; envelope: EncryptedEnvelope }
+  | { encrypted: false; backup: Backup; skipped: number; foreign?: ForeignSummary }
 
 /** Parses the file text. Encrypted backups need `decryptBackup` first. */
-export function parseBackupText(text: string): ParsedBackupFile {
+export function parseBackupText(text: string, lang: Lang = 'en'): ParsedBackupFile {
   let data: unknown
   try {
     data = JSON.parse(text)
@@ -135,6 +139,11 @@ export function parseBackupText(text: string): ParsedBackupFile {
     throw new BackupError('JSON')
   }
   if (isEncryptedEnvelope(data)) return { encrypted: true, envelope: data }
+  if (isChatGptBackup(data)) {
+    // backup from the earlier version of the app made in ChatGPT
+    const { data: converted, summary } = convertChatGptBackup(data, lang)
+    return { encrypted: false, ...validateBackup(converted), foreign: summary }
+  }
   return { encrypted: false, ...validateBackup(data) }
 }
 

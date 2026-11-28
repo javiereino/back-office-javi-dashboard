@@ -16,6 +16,7 @@ import {
   ClipboardPaste,
   FolderPlus,
   Users,
+  Wand2,
 } from 'lucide-react'
 import { useApp } from '@/AppContext'
 import { PageHeader, EmptyState } from '@/components/PageHeader'
@@ -33,6 +34,8 @@ import { displayName, duplicateKeys, issuesOf, type Issue } from '@/lib/particip
 import { buildRecords, detectHeaderRow, mapColumns, splitFullName, type ColumnMapping, type ImportRecord, type SourceTable, type Target } from '@/lib/import/mapping'
 import { ACCEPT, ImportError, MAX_FILE_MB, ocrPdf, readFile, readText, type ReadResult } from '@/lib/import/readers'
 import { cleanEmail, cleanLine, cleanMultiline } from '@/lib/text'
+import { useProgrammeData } from '@/hooks/useProgrammeData'
+import { completeFromKnown, matcher } from '@/lib/programme'
 import { CORE_FIELDS, type CoreField, type ParticipantDraft } from '@/lib/types'
 import type { TKey } from '@/lib/i18n'
 
@@ -41,6 +44,8 @@ type Step = 'upload' | 'map' | 'review' | 'done'
 interface Row extends ImportRecord {
   include: boolean
   dup?: { kind: 'file' | 'existing'; name: string }
+  /** fields completed from what is known about the person in earlier activities */
+  filled?: CoreField[]
 }
 
 const STEPS: { id: Step; label: TKey }[] = [
@@ -114,6 +119,12 @@ export default function ImportPage() {
 
   const existing = useLiveQuery(() => (projectId ? db.participants.where('projectId').equals(projectId).toArray() : []), [projectId])
   const targetProject = projects?.find((p) => p.id === projectId)
+  const programme = useProgrammeData(targetProject?.programmeId)
+  // people of the task force who took part in other activities than the one being imported into
+  const knownMatch = React.useMemo(() => {
+    if (!programme?.programme) return null
+    return matcher(programme.persons.filter((p) => p.records.some((r) => r.projectId !== projectId)))
+  }, [programme, projectId])
 
   const reset = () => {
     setStep('upload')
@@ -277,7 +288,7 @@ export default function ImportPage() {
           draft.countryRaw = value
           draft.country = resolveCountry(value)
         } else (draft as unknown as Record<string, string>)[field] = value
-        return { ...r, draft, lowConfidence: r.lowConfidence.filter((f) => f !== field) }
+        return { ...r, draft, lowConfidence: r.lowConfidence.filter((f) => f !== field), filled: r.filled?.filter((f) => f !== field) }
       }),
     )
   const recheckDuplicates = () => setRows((rs) => markDuplicates(rs))
@@ -300,6 +311,25 @@ export default function ImportPage() {
   const issuesByRow = React.useMemo(() => new Map(rows.map((r) => [r.key, issuesOf(r.draft)])), [rows])
   const visibleRows = onlyIssues ? rows.filter((r) => (issuesByRow.get(r.key) ?? []).length || r.dup || r.lowConfidence.length) : rows
   const selectedCount = rows.filter((r) => r.include).length
+  const knownByKey = React.useMemo(() => new Map(rows.map((r) => [r.key, knownMatch?.(r.draft) ?? null])), [rows, knownMatch])
+  const knownCount = [...knownByKey.values()].filter((m) => m?.kind === 'sure').length
+  const programmeName = programme?.programme?.name ?? ''
+
+  const completeKnown = () => {
+    let n = 0
+    setRows((rs) =>
+      rs.map((r) => {
+        const m = knownByKey.get(r.key)
+        if (m?.kind !== 'sure') return r
+        const { draft, filled } = completeFromKnown(r.draft, m.person.view)
+        if (!filled.length) return r
+        n += filled.length
+        return { ...r, draft, filled: [...new Set([...(r.filled ?? []), ...filled])] }
+      }),
+    )
+    setTimeout(() => (n ? toast.success(t('completedCount', { n })) : toast.info(t('nothingToComplete'))), 0)
+  }
+
   const issueCount = rows.filter((r) => (issuesByRow.get(r.key) ?? []).some((i) => i !== 'noOrganisation')).length
 
   const save = async () => {
@@ -577,6 +607,11 @@ export default function ImportPage() {
                 <AlertTriangle /> {t('summaryIssues', { n: issueCount })}
               </Badge>
             )}
+            {knownCount > 0 && (
+              <Badge tone="success">
+                <Users /> {t('knownSummary', { n: knownCount, programme: programmeName })}
+              </Badge>
+            )}
             {rows.some((r) => r.dup) && (
               <Badge tone="danger">
                 <CopyCheck /> {t('dupSkipHint')}
@@ -586,6 +621,11 @@ export default function ImportPage() {
               <Switch checked={onlyIssues} onCheckedChange={setOnlyIssues} aria-label={t('onlyIssues')} />
               {t('onlyIssues')}
             </label>
+            {knownCount > 0 && (
+              <Button size="sm" variant="outline" onClick={completeKnown} title={t('completeKnownHelp')}>
+                <Wand2 /> {t('completeKnown')}
+              </Button>
+            )}
             {rows.some((r) => r.draft.fullName && !r.draft.firstName && !r.draft.lastName) && (
               <Button size="sm" variant="outline" onClick={splitNames} title={t('splitNamesHelp')}>
                 <Scissors /> {t('splitNames')}
@@ -621,6 +661,7 @@ export default function ImportPage() {
                       {c}
                     </th>
                   ))}
+                  {knownMatch && <th className="border-b border-border px-2 py-2 font-semibold">{t('knownCol')}</th>}
                   <th className="border-b border-border px-2 py-2 font-semibold">{t('duplicates')}</th>
                 </tr>
               </thead>
@@ -644,6 +685,7 @@ export default function ImportPage() {
                         const flagged =
                           (bad.has(f) && !(nameMissing && f !== 'fullName' && f !== 'firstName' && f !== 'lastName') && !(f === 'phone' && r.draft.whatsapp && !r.draft.phone)) ||
                           r.lowConfidence.includes(f)
+                        const filled = r.filled?.includes(f)
                         const issueTitle = issues
                           .filter((is) => (ISSUE_FIELD[is] ?? []).includes(f))
                           .map((is) => t(`i_${is}` as TKey))
@@ -654,7 +696,7 @@ export default function ImportPage() {
                               {f === 'country' && <Flag code={r.draft.country} className="w-5" />}
                               <Input
                                 aria-label={`${fieldLabel(f)} ${r.sourceRow}`}
-                                title={issueTitle || undefined}
+                                title={filled ? t('filledFromKnown') : issueTitle || undefined}
                                 value={value}
                                 onChange={(e) => updateRow(r.key, f, e.target.value)}
                                 onBlur={recheckDuplicates}
@@ -662,7 +704,8 @@ export default function ImportPage() {
                                   'h-8 px-2 text-[13px]',
                                   f === 'notes' || f === 'organisation' ? 'min-w-52' : f === 'email' ? 'min-w-56' : 'min-w-32',
                                   (f === 'phone' || f === 'whatsapp') && 'font-mono',
-                                  flagged && 'border-warning bg-warning-bg',
+                                  flagged && !filled && 'border-warning bg-warning-bg',
+                                  filled && 'border-accent bg-accent/10',
                                 )}
                               />
                             </div>
@@ -683,6 +726,23 @@ export default function ImportPage() {
                           />
                         </td>
                       ))}
+                      {knownMatch && (
+                        <td className="border-b border-border/60 px-2 py-1">
+                          {(() => {
+                            const m = knownByKey.get(r.key)
+                            if (!m) return null
+                            return m.kind === 'sure' ? (
+                              <Badge tone="success" className="max-w-56 truncate" title={m.person.projects.map((p) => p.name).join(' · ')}>
+                                {t('knownSure', { programme: programmeName, n: m.person.projects.length })}
+                              </Badge>
+                            ) : (
+                              <Badge tone="warning" className="max-w-56 truncate" title={displayName(m.person.view)}>
+                                {t('knownName', { programme: programmeName })}
+                              </Badge>
+                            )
+                          })()}
+                        </td>
+                      )}
                       <td className="border-b border-border/60 px-2 py-1">
                         {r.dup && (
                           <Badge tone="danger" className="max-w-56 truncate" title={r.dup.name}>

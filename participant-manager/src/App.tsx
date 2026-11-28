@@ -13,6 +13,7 @@ import {
   Menu as MenuIcon,
   X,
   ShieldCheck,
+  Network,
 } from 'lucide-react'
 import { AppProvider, useApp, type Route } from './AppContext'
 import { TooltipProvider } from './components/ui/tooltip'
@@ -23,6 +24,7 @@ import { getMeta } from './lib/db'
 import type { TKey } from './lib/i18n'
 import Dashboard from './pages/Dashboard'
 import Projects from './pages/Projects'
+import Programmes from './pages/Programmes'
 import ImportPage from './pages/Import'
 import Participants from './pages/Participants'
 import ExportPage from './pages/Export'
@@ -32,6 +34,7 @@ import Welcome from './pages/Welcome'
 const NAV: { route: Route; label: TKey; icon: React.ComponentType<{ className?: string }> }[] = [
   { route: 'dashboard', label: 'navDashboard', icon: LayoutDashboard },
   { route: 'projects', label: 'navProjects', icon: FolderKanban },
+  { route: 'programmes', label: 'navProgrammes', icon: Network },
   { route: 'import', label: 'navImport', icon: FileUp },
   { route: 'participants', label: 'navParticipants', icon: Users },
   { route: 'export', label: 'navExport', icon: HardDriveDownload },
@@ -206,6 +209,7 @@ function Shell() {
   const Page = {
     dashboard: Dashboard,
     projects: Projects,
+    programmes: Programmes,
     import: ImportPage,
     participants: Participants,
     export: ExportPage,
